@@ -92,6 +92,39 @@ Built binary can be found in `${GIT_REPOSITORIES}/wrenig/openig-war/target/wreni
 
 You can also run Wren:IG in a Docker container. Official Wren:IG Docker images can be found [here](https://hub.docker.com/r/wrensecurity/wrenig).
 
+### Software Bill of Materials (SBOM)
+
+Each release provides signed SBOMs. In the examples below, set `VERSION` to the release version (e.g. `export VERSION=6.0.0`).
+
+**Binary release**
+
+The CycloneDX SBOM of `wrenig-${VERSION}.war` is published in the [Wren Security Maven repository](https://wrensecurity.jfrog.io/wrensecurity/releases/org/wrensecurity/wrenig/) and signed with the Wren Security PGP key:
+
+```
+$ curl -fLO https://wrensecurity.jfrog.io/wrensecurity/releases/org/wrensecurity/wrenig/openig-war/${VERSION}/openig-war-${VERSION}-cyclonedx.json
+$ curl -fLO https://wrensecurity.jfrog.io/wrensecurity/releases/org/wrensecurity/wrenig/openig-war/${VERSION}/openig-war-${VERSION}-cyclonedx.json.asc
+$ gpg --keyserver hkps://keyserver.ubuntu.com --recv-keys 55D6ADA28F5796F73ED4F8410E17DF45C081F89B
+$ gpg --verify openig-war-${VERSION}-cyclonedx.json.asc openig-war-${VERSION}-cyclonedx.json
+```
+
+**Docker image**
+
+The SPDX SBOM of each platform-specific image is stored in Docker Hub as an attestation signed with [Sigstore](https://www.sigstore.dev/). Save the SBOM of the `linux/amd64` image and verify its signature with [Cosign](https://docs.sigstore.dev/cosign/) 3.1.1 or later (older versions also need `--new-bundle-format`):
+
+```
+$ docker buildx imagetools inspect wrensecurity/wrenig:${VERSION} \
+    --format '{{ json (index .SBOM "linux/amd64").SPDX }}' > wrenig-${VERSION}-docker-amd64.spdx.json
+$ ATTESTATION_DIGEST=$(docker buildx imagetools inspect wrensecurity/wrenig:${VERSION} --raw | jq -r \
+    '(.manifests[] | select(.platform.architecture == "amd64") | .digest) as $d
+     | .manifests[] | select(.annotations["vnd.docker.reference.digest"] == $d) | .digest')
+$ cosign verify \
+    --experimental-oci11 \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    --certificate-identity-regexp '^https://github.com/docker/github-builder/\.github/workflows/build\.yml@' \
+    --certificate-github-workflow-repository WrenSecurity/wrenig \
+    docker.io/wrensecurity/wrenig@${ATTESTATION_DIGEST}
+```
+
 ## Documentation
 
 Project documentation can be found in our documentation platform ([docs.wrensecurity.org](https://docs.wrensecurity.org/wrenig/latest/index.html)).
